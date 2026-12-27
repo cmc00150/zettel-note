@@ -1,0 +1,16 @@
+[package]
+name = "zettel-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "App de escritorio de Zettel Note, con la interfaz de apps/web incrustada."
+
+[[bin]]
+name = "zettel"
+path = "src/main.rs"
+
+[dependencies]
+zettel-common = { path = "../../crates/common" }
+zettel-core = { path = "../../crates/core" }

@@ -1,0 +1,24 @@
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    include /etc/nginx/mime.types;
+    types { application/manifest+json webmanifest; }
+
+    location / {
+        try_files $uri $uri/ =404;
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options "nosniff";
+    }
+
+    location /api/ {
+        set $servidor "${ZETTEL_SERVER}";
+        if ($servidor = "") { return 404; }
+        proxy_pass $servidor;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_buffering off;          # las respuestas de los modelos llegan palabra a palabra
+        proxy_read_timeout 600s;
+        client_max_body_size 12m;
+    }
+}

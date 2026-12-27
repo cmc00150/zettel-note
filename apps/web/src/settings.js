@@ -20,7 +20,7 @@ export function openSettings({ notice, openSheet, toast, guard, get, set, state,
   const cfg = get();
   const url = h('input', { id: 'zn-url', value: cfg.server?.url ?? '', placeholder: 'http://192.168.1.20:8787', autocapitalize: 'off', spellcheck: false, autocomplete: 'off' });
   const token = h('input', { id: 'zn-token', type: 'password', autocomplete: 'off', placeholder: cfg.server ? 'Ya guardado' : '' });
-  // El enlace que imprime `zettel dev` trae las dos cosas: se puede pegar tal cual.
+  // Un enlace con `#token=…` trae las dos cosas: se puede pegar tal cual.
   url.addEventListener('input', () => { const m = url.value.trim().match(/^(https?:\/\/[^/#]+)\/?#token=(\w+)$/); if (m) { url.value = m[1]; token.value = m[2]; } });
 
   // ---------------------------------------------------------------- servidor

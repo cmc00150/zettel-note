@@ -19,9 +19,30 @@ jobs:
       - name: Sintaxis de la interfaz
         run: for f in apps/web/src/*.js; do node --check "$f"; done
 
-  imagen:
+  imagenes:
     runs-on: ubuntu-latest
+    env:
+      TOKEN: token-de-prueba-de-ci
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t zettel-note .
-      - run: docker run --rm zettel-note --version
+      - run: docker build -t server -f crates/server/Dockerfile .
+      - run: docker build -t web apps/web
+      - name: Arrancar servidor, web conectada y web suelta
+        run: |
+          docker network create red
+          docker run -d --name server --network red -p 8787:8787 -e ZETTEL_TOKEN=$TOKEN server
+          docker run -d --name web --network red -p 8080:8080 -e ZETTEL_SERVER=http://server:8787 web
+          docker run -d --name suelta -p 8081:8080 web
+          sleep 5; docker ps
+      - name: Comprobar
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          want() { [ "$2" = "$3" ] && echo "bien: $1" || { echo "MAL: $1: $2, se esperaba $3"; docker logs server; docker logs web; exit 1; }; }
+          want 'el servidor responde' "$(code localhost:8787/api/health)" 200
+          want 'el servidor no sirve la web' "$(code localhost:8787/)" 404
+          want 'el servidor pide token' "$(code localhost:8787/api/status)" 401
+          want 'la web carga' "$(code localhost:8080/)" 200
+          want 'la web reenvía al servidor' "$(code localhost:8080/api/health)" 200
+          want 'con token, también lo privado' "$(code -H "Authorization: Bearer $TOKEN" -H 'Origin: http://localhost:8080' localhost:8080/api/status)" 200
+          want 'la web suelta carga' "$(code localhost:8081/src/app.js)" 200
+          want 'la web suelta no inventa servidor' "$(code localhost:8081/api/health)" 404

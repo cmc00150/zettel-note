@@ -2,8 +2,9 @@
 //! y responde búsquedas por significado. Nunca se llama al modelo con el fichero
 //! bloqueado: si va lento, lo demás sigue.
 
-use crate::{engine::{Engine, Role}, repo::SqliteRepo};
+use crate::repo::SqliteRepo;
 use std::{sync::{Arc, Condvar, Mutex, RwLock}, time::{Duration, Instant}};
+use zettel_common::engine::{Engine, Role};
 use zettel_core::{semantic::Vectors, Id, Result, Zettel};
 
 type Shared = Arc<Mutex<Zettel<SqliteRepo>>>;

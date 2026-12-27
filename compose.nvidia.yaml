@@ -3,5 +3,5 @@
 services:
   ollama:
     gpus: all
-  zettel:
+  server:
     gpus: all # solo para medir su memoria y recomendar modelos

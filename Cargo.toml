@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/server"]
+members = ["crates/core", "crates/common", "crates/server", "apps/desktop"]
 # La app móvil depende de Tauri y del SDK de Android/iOS: vive en su propio
-# workspace para que `cargo test` del núcleo y del servidor no los necesite.
+# workspace para que `cargo test` del resto no los necesite.
 exclude = ["apps/mobile"]
 
 [workspace.package]
