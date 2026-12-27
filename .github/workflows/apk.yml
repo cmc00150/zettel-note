@@ -2,8 +2,11 @@ name: APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &rutas [apps/mobile/**, apps/web/**, crates/link/**, crates/common/**, .github/workflows/apk.yml]
   pull_request:
-    paths: [apps/mobile/**, crates/link/**, crates/common/**, .github/workflows/apk.yml]
+    paths: *rutas
 
 permissions:
   contents: read
