@@ -12,14 +12,16 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsqlite3-dev
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
+      - uses: taiki-e/install-action@v2
+        with: { tool: tauri-cli }
       - run: cargo build --locked -p zettel-server
       - run: |
           rustup target add x86_64-linux-android
           export NDK_HOME=$ANDROID_NDK_LATEST_HOME; cd apps/mobile
-          npx -y @tauri-apps/cli@2 android init --ci
+          cargo tauri android init --ci
           M=gen/android/app/src/main/AndroidManifest.xml
           sed -i '/android.permission.INTERNET/a\    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' $M; cat $M
-          npx -y @tauri-apps/cli@2 android build --debug --apk --target x86_64 --ci
+          cargo tauri android build --debug --apk --target x86_64 --ci
           cp "$(find gen/android/app/build/outputs/apk -name '*debug*.apk' | head -1)" ../../z.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with: { api-level: 34, target: google_apis, arch: x86_64, script: bash prueba/p.sh }
