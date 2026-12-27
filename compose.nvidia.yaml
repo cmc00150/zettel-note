@@ -1,0 +1,7 @@
+# Con gráfica NVIDIA. Necesita nvidia-container-toolkit en el equipo.
+#   docker compose -f compose.yaml -f compose.nvidia.yaml up -d
+services:
+  ollama:
+    gpus: all
+  zettel:
+    gpus: all # solo para medir su memoria y recomendar modelos

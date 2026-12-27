@@ -1,0 +1,288 @@
+{
+ "sources": [
+  {
+   "kind": "book",
+   "title": "Meditaciones",
+   "author": "Marco Aurelio",
+   "extent": 220
+  },
+  {
+   "kind": "book",
+   "title": "El origen de las especies",
+   "author": "Charles Darwin",
+   "extent": 560
+  },
+  {
+   "kind": "article",
+   "title": "As We May Think",
+   "author": "Vannevar Bush",
+   "extent": 18
+  },
+  {
+   "kind": "document",
+   "title": "A Mathematical Theory of Communication",
+   "author": "Claude Shannon",
+   "extent": 55
+  },
+  {
+   "kind": "article",
+   "title": "Comunicación con ficheros",
+   "author": "Niklas Luhmann",
+   "extent": 10
+  },
+  {
+   "kind": "book",
+   "title": "Walden",
+   "author": "Henry David Thoreau",
+   "extent": 340
+  },
+  {
+   "kind": "podcast",
+   "title": "La memoria, por dentro",
+   "author": "Episodio de ejemplo",
+   "extent": 3120
+  },
+  {
+   "kind": "video",
+   "title": "Cómo crecen las redes",
+   "author": "Vídeo de ejemplo",
+   "extent": 1500
+  },
+  {
+   "kind": "book",
+   "title": "Don Quijote de la Mancha",
+   "author": "Miguel de Cervantes",
+   "extent": 1100
+  },
+  {
+   "kind": "document",
+   "title": "Sobre la memoria",
+   "author": "Hermann Ebbinghaus",
+   "extent": 123
+  }
+ ],
+ "notes": [
+  {
+   "title": "Un fichero es un interlocutor",
+   "body": "Luhmann trata su fichero como alguien con quien conversa: le pregunta y a veces le contesta algo que no esperaba. Para eso necesita [[Sorpresa]] y muchos [[Enlaces antes que carpetas]].",
+   "source": 4,
+   "locator": 2
+  },
+  {
+   "title": "Enlaces antes que carpetas",
+   "body": "Una carpeta obliga a decidir un único sitio. Un enlace deja que la misma idea participe en varias conversaciones a la vez.",
+   "source": 4,
+   "locator": 4,
+   "parent": 0
+  },
+  {
+   "title": "El orden fijo libera",
+   "body": "Si cada ficha conserva siempre su número, el contenido puede crecer hacia dentro sin renumerar nada. El orden es arbitrario; lo que importa es poder volver.",
+   "source": 4,
+   "locator": 3,
+   "parent": 0
+  },
+  {
+   "title": "Sorpresa",
+   "body": "Shannon mide la información por lo improbable del mensaje: lo que ya sabías no informa. Un fichero útil funciona igual.",
+   "source": 3,
+   "locator": 10
+  },
+  {
+   "title": "La redundancia protege el mensaje",
+   "body": "Repetir parte de la señal permite reconstruirla cuando hay ruido. Las lenguas naturales son redundantes, y por eso se entienden a medias.",
+   "source": 3,
+   "locator": 14,
+   "parent": 3
+  },
+  {
+   "title": "El significado queda fuera",
+   "body": "La teoría matemática trata de transmitir símbolos con fidelidad, no de lo que quieren decir. Es una frontera deliberada, no un olvido.",
+   "source": 3,
+   "locator": 1,
+   "parent": 3
+  },
+  {
+   "title": "Senderos asociativos",
+   "body": "Bush imagina una máquina, el memex, donde el lector encadena documentos y guarda el recorrido. Lo valioso no es el documento sino el camino. Anticipa [[Enlaces antes que carpetas]].",
+   "source": 2,
+   "locator": 14
+  },
+  {
+   "title": "La mente salta, no archiva",
+   "body": "Pensamos por asociación: de una idea a la siguiente por parecido. Los índices alfabéticos nos obligan a un orden que la cabeza no usa. Ver [[Senderos asociativos]].",
+   "source": 2,
+   "locator": 12,
+   "parent": 6
+  },
+  {
+   "title": "Publicar no es encontrar",
+   "body": "Bush ya se quejaba de que la producción científica crecía más deprisa que la capacidad de consultarla.",
+   "source": 2,
+   "locator": 2,
+   "parent": 6
+  },
+  {
+   "title": "Curva del olvido",
+   "body": "Ebbinghaus midió en sí mismo cuánto se pierde: la caída es muy rápida al principio y luego se aplana.",
+   "source": 9,
+   "locator": 62
+  },
+  {
+   "title": "Repasar espaciado",
+   "body": "El mismo esfuerzo rinde más repartido en varios días que concentrado en uno. Aprovecha la forma de la [[Curva del olvido]].",
+   "source": 9,
+   "locator": 81,
+   "parent": 9
+  },
+  {
+   "title": "Sílabas sin sentido",
+   "body": "Para medir memoria pura inventó sílabas que no evocaran nada. El significado ayuda tanto a recordar que estropeaba el experimento.",
+   "source": 9,
+   "locator": 22,
+   "parent": 9
+  },
+  {
+   "title": "Recordar es reconstruir",
+   "body": "Cada vez que evocamos un recuerdo lo volvemos a montar, y puede cambiar. La memoria se parece más a contar que a reproducir.",
+   "source": 6,
+   "locator": 740
+  },
+  {
+   "title": "Evocar enseña más que releer",
+   "body": "Intentar recordar antes de mirar la respuesta fija mejor que leer otra vez. Cuesta más, y por eso funciona. Combina con [[Repasar espaciado]].",
+   "source": 6,
+   "locator": 1510,
+   "parent": 12
+  },
+  {
+   "title": "Dormir ordena",
+   "body": "Durante el sueño se consolida parte de lo aprendido en el día. Estudiar de noche a costa de dormir sale caro.",
+   "source": 6,
+   "locator": 2320,
+   "parent": 12
+  },
+  {
+   "title": "Los ricos se enlazan más",
+   "body": "Cuando los nodos nuevos prefieren a los que ya tienen muchos enlaces, aparecen unos pocos nudos enormes. Pasa en la web, en las citas y en este fichero.",
+   "source": 7,
+   "locator": 410
+  },
+  {
+   "title": "Pocos saltos entre dos ideas",
+   "body": "Bastan unos cuantos atajos entre grupos para que cualquier punto quede a pocos pasos de otro. Los enlaces raros valen más que los obvios.",
+   "source": 7,
+   "locator": 820,
+   "parent": 15
+  },
+  {
+   "title": "Un nudo caído rompe la red",
+   "body": "Las redes con grandes nudos aguantan fallos al azar, pero son frágiles si se ataca a los más conectados. Contrasta con [[La redundancia protege el mensaje]].",
+   "source": 7,
+   "locator": 1190,
+   "parent": 15
+  },
+  {
+   "title": "Selección sin seleccionador",
+   "body": "Variación heredable y más crías de las que pueden vivir: con eso basta para que haya adaptación sin que nadie la dirija.",
+   "source": 1,
+   "locator": 95
+  },
+  {
+   "title": "Un cuaderno durante veinte años",
+   "body": "Darwin acumuló observaciones y objeciones mucho antes de publicar. El libro salió de notas que ya discutían entre sí, como en [[Un fichero es un interlocutor]].",
+   "source": 1,
+   "locator": 12,
+   "parent": 18
+  },
+  {
+   "title": "El árbol de la vida",
+   "body": "La única figura del libro es un árbol: las especies se ramifican desde antepasados comunes. Es también un modo de ordenar ideas, como en [[El orden fijo libera]].",
+   "source": 1,
+   "locator": 132,
+   "parent": 18
+  },
+  {
+   "title": "Dedicar un capítulo a las objeciones",
+   "body": "Darwin expone las dificultades de su teoría antes que sus críticos. Anotar lo que contradice una idea la hace más fuerte.",
+   "source": 1,
+   "locator": 190,
+   "parent": 18
+  },
+  {
+   "title": "Las variaciones pequeñas suman",
+   "body": "Un cambio minúsculo, conservado muchas veces, llega muy lejos. Vale para los picos de los pinzones y para [[Repasar espaciado]].",
+   "source": 1,
+   "locator": 110,
+   "parent": 18
+  },
+  {
+   "title": "Escribir para uno mismo",
+   "body": "Marco Aurelio no escribía para publicar: eran recordatorios. La repetición es el método, no un defecto. Cercano a [[Recordar es reconstruir]].",
+   "source": 0,
+   "locator": 8
+  },
+  {
+   "title": "Lo que depende de mí",
+   "body": "Separar lo que puedo cambiar de lo que no reduce la inquietud y aclara dónde poner el esfuerzo.",
+   "source": 0,
+   "locator": 60,
+   "parent": 23
+  },
+  {
+   "title": "El obstáculo como material",
+   "body": "Lo que estorba a la acción puede convertirse en parte de ella. Conecta con [[Dedicar un capítulo a las objeciones]].",
+   "source": 0,
+   "locator": 84,
+   "parent": 24
+  },
+  {
+   "title": "Atención, no tiempo",
+   "body": "Thoreau mide el precio de las cosas en la vida que hay que dar a cambio. Leer menos fuentes y anotarlas mejor es la misma cuenta.",
+   "source": 5,
+   "locator": 38
+  },
+  {
+   "title": "Simplificar para ver",
+   "body": "Se va al bosque para quitar lo accesorio y quedarse con lo esencial. Una ficha, una idea: ver [[El orden fijo libera]].",
+   "source": 5,
+   "locator": 98,
+   "parent": 26
+  },
+  {
+   "title": "Leer es un ejercicio",
+   "body": "Leer bien exige tanta deliberación como la que tuvo quien escribió. Sin anotar, se olvida según la [[Curva del olvido]].",
+   "source": 5,
+   "locator": 110,
+   "parent": 26
+  },
+  {
+   "title": "Leer hasta confundirse",
+   "body": "A don Quijote los libros le cambian el mundo que ve. Toda lectura intensa es un filtro; conviene saber cuál se lleva puesto.",
+   "source": 8,
+   "locator": 30
+  },
+  {
+   "title": "El narrador poco fiable",
+   "body": "Cervantes atribuye la historia a un autor inventado y duda de él. Pregunta de quién es la voz, igual que [[Recordar es reconstruir]] pregunta de quién es el recuerdo.",
+   "source": 8,
+   "locator": 86,
+   "parent": 29
+  },
+  {
+   "title": "Dos que se corrigen hablando",
+   "body": "Quijote y Sancho acaban pensando un poco como el otro. Su conversación es el modelo de [[Un fichero es un interlocutor]].",
+   "source": 8,
+   "locator": 540,
+   "parent": 29
+  },
+  {
+   "title": "El camino importa más que el nudo",
+   "body": "Tres fuentes sin relación dicen lo mismo: [[Senderos asociativos]], [[Pocos saltos entre dos ideas]] y [[Un fichero es un interlocutor]]. Guardar el recorrido vale tanto como guardar la idea."
+  },
+  {
+   "title": "Olvidar también sirve",
+   "body": "Si todo pesara igual, nada destacaría. La [[Curva del olvido]] filtra; el fichero guarda el resto para cuando haga falta. Ver [[Sorpresa]]."
+  }
+ ]
+}

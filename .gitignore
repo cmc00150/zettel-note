@@ -1,0 +1,15 @@
+# Compilación
+target/
+apps/mobile/gen/
+*.apk
+
+# Datos y ajustes de quien lo usa
+*.db
+*.db-wal
+*.db-shm
+*.db.token
+*.modelos.json
+.env
+
+# Se descarga con apps/web/vendor/tesseract.sh
+apps/web/vendor/tesseract/

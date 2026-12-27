@@ -1,0 +1,18 @@
+[package]
+name = "zettel-mobile"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Zettel Note para móvil: la interfaz de apps/web dentro de Tauri."
+
+[lib]
+name = "zettel_mobile"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = "2"
+
+[workspace]

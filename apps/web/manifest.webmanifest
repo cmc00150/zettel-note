@@ -1,0 +1,16 @@
+{
+ "name": "Zettel Note",
+ "short_name": "Zettel Note",
+ "start_url": ".",
+ "display": "standalone",
+ "background_color": "#12403e",
+ "theme_color": "#12403e",
+ "lang": "es",
+ "icons": [
+  {
+   "src": "icon.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}

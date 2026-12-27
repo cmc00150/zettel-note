@@ -1,0 +1,15 @@
+[package]
+name = "zettel-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Zettel Note: app de escritorio, servidor de sincronización y modelos."
+
+[[bin]]
+name = "zettel"
+path = "src/main.rs"
+
+[dependencies]
+zettel-core = { path = "../core" }

@@ -1,0 +1,18 @@
+FROM rust:1-slim-trixie AS build
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+RUN cargo build --release --locked
+
+FROM debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libsqlite3-0 tesseract-ocr tesseract-ocr-spa \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 zettel \
+ && install -d -o zettel /data
+COPY --from=build /src/target/release/zettel /usr/local/bin/zettel
+USER zettel
+VOLUME /data
+EXPOSE 8787
+ENTRYPOINT ["zettel"]
+CMD ["serve", "--db", "/data/zettel.db", "--addr", "0.0.0.0:8787"]

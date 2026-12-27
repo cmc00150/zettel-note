@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "La interfaz no necesita permisos del sistema: solo habla con el servidor por HTTP.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
