@@ -22,7 +22,7 @@ Para lo demás está la **[wiki](https://github.com/cmc00150/zettel-note/wiki)**
 
 ## Estructura
 
-| | |
+| Carpeta | Contenido |
 |---|---|
 | `crates/core` | Lógica del fichero, en Rust y sin dependencias |
 | `crates/server` | `zettel`: app de escritorio y servidor |
