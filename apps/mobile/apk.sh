@@ -37,6 +37,9 @@ DOCKERFILE
 
 docker run --rm --init --user "$(id -u):$(id -g)" -v "$ROOT:/app" -v "$CACHE:/cache" -w /app/apps/mobile "$IMAGE" bash -euc '
   [ -d gen/android ] || cargo tauri android init --ci
+  # Para leer el DNS de la red en la que está el móvil.
+  M=gen/android/app/src/main/AndroidManifest.xml
+  grep -q ACCESS_NETWORK_STATE $M || sed -i "/android.permission.INTERNET/a\    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />" $M
   cargo tauri android build --debug --apk --target aarch64 --ci
   cp "$(find gen/android/app/build/outputs/apk -name "*debug*.apk" | head -1)" /app/zettel-note.apk'
 

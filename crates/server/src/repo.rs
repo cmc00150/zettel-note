@@ -76,6 +76,10 @@ const MIGRATIONS: &[&str] = &["
     CREATE INDEX drafts_rev ON drafts(rev);
     -- 0 fuente, 1 ficha, 2 borrador.
     ALTER TABLE tombstones RENAME COLUMN is_note TO what;
+", "
+    -- Dispositivos vinculados (ver devices.rs) y códigos pendientes de usar.
+    CREATE TABLE devices(id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);
+    CREATE TABLE codes(secret TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 "];
 
 const DRAFT: &str = "uid,rev,source,locator,text,quote,image,state,note,created,updated";

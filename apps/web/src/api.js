@@ -1,12 +1,16 @@
 // Cliente de la API de Zettel Note. Vale para el servidor y para los modelos de la app de escritorio.
 
 export class Api {
-  constructor({ url, token = '' }, name = 'el servidor') { Object.assign(this, { url: url.replace(/\/+$/, ''), token, name }); }
+  /** `send` sustituye a `fetch` cuando no se llega por una dirección (ver link.js); `url` solo identifica entonces al servidor. */
+  constructor({ url, token = '', send }, name = 'el servidor') {
+    Object.assign(this, { url: url.replace(/\/+$/, ''), token, name });
+    this.send = send ?? ((path, opts) => fetch(`${this.url}/api/${path}`, opts));
+  }
 
   async call(method, path, body, { type = 'application/json', signal } = {}) {
     let res;
     try {
-      res = await fetch(`${this.url}/api/${path}`, {
+      res = await this.send(path, {
         method, signal, body: type === 'application/json' && body ? JSON.stringify(body) : body,
         headers: { ...(this.token && { Authorization: `Bearer ${this.token}` }), ...(body && { 'Content-Type': type }) },
       });

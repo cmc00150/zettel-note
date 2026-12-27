@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "La interfaz no necesita permisos del sistema: solo habla con el servidor por HTTP.",
+  "description": "La interfaz no necesita permisos del sistema: solo usa las órdenes de src/lib.rs.",
   "windows": ["main"],
   "permissions": ["core:default"]
 }

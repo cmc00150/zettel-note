@@ -1,8 +1,10 @@
 mod api;
+mod devices;
 mod repo;
 mod semantic;
 mod sqlite;
 
+use devices::{key_file, Devices};
 use repo::SqliteRepo;
 use semantic::Semantic;
 use std::{error::Error, net::TcpListener, sync::{Arc, Mutex}, time::Instant};
@@ -12,9 +14,20 @@ use zettel_core::{Note, NoteDraft, Page, Repository, Source, SourceDraft, Source
 const HELP: &str = "\
 zettel-server — sincroniza Zettel Note y ejecuta modelos para tus dispositivos
 
-  zettel-server [--db zettel.db] [--addr 127.0.0.1:8787] [--origin URL]… [--models-url http://127.0.0.1:11434 | no]
+  zettel-server [--db zettel.db] [--udp 8788 | no] [--models-url http://127.0.0.1:11434 | no]
+      Los dispositivos se conectan cifrados y sin abrir puertos. Antes hay que vincular cada uno:
+
+  zettel-server pair                Da un código de un solo uso, que caduca a los 10 minutos.
+  zettel-server devices             Los dispositivos vinculados.
+  zettel-server revoke NOMBRE       Deja de atender a uno. También vale el principio de su identificador.
+
+Además hay HTTP sin cifrar, para la web y para la API. De serie solo en este equipo:
+
+      [--addr 127.0.0.1:8787] [--origin URL]…
       Fuera de 127.0.0.1 exige la variable ZETTEL_TOKEN (16 caracteres o más).
-      --origin admite la interfaz web alojada en otra dirección. Los modelos los ejecuta Ollama.
+      --origin admite la interfaz web alojada en otra dirección.
+
+La variable ZETTEL_DB hace las veces de --db. Para desarrollar:
 
   zettel-server demo  [--db zettel.db]                    Llena una base vacía con fichas de ejemplo.
   zettel-server seed  [--db zettel.db] [--notes 12000]    Llena una base vacía con fichas sintéticas.
@@ -34,21 +47,36 @@ fn run() -> Res {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let all = |k: &str| args.windows(2).filter(|w| w[0] == k).map(|w| w[1].clone()).collect::<Vec<_>>();
     let opt = |k: &str| all(k).pop();
-    let db = opt("--db").unwrap_or_else(|| "zettel.db".into());
+    let db = opt("--db").or_else(|| std::env::var("ZETTEL_DB").ok()).unwrap_or_else(|| "zettel.db".into());
     match args.first().map(String::as_str) {
+        Some("pair") => pair(&devices(&db)?),
+        Some("devices") => {
+            let all = devices(&db)?.list()?;
+            if all.is_empty() { println!("Ningún dispositivo vinculado. Para vincular uno: zettel-server pair"); }
+            for d in all { println!("{}  {}  visto {}", &d.id[..12], d.name, ago(d.seen)); }
+            Ok(())
+        }
+        Some("revoke") => {
+            let who = args.get(1).filter(|a| !a.starts_with("--")).ok_or("di cuál: zettel-server revoke NOMBRE")?;
+            let all = devices(&db)?;
+            let d = all.find(who)?;
+            all.remove(&d.id)?;
+            println!("{} ya no tiene acceso. Lo que tuviera guardado sigue en él.", d.name);
+            Ok(())
+        }
         Some("demo") => demo(&db),
         Some("seed") => seed(&db, opt("--notes").map_or(Ok(12_000), |n| n.parse())?),
         Some("bench") => bench(&db),
         Some("--version" | "-V") => { println!("zettel-server {}", env!("CARGO_PKG_VERSION")); Ok(()) }
         Some("help" | "--help" | "-h") => { print!("{HELP}"); Ok(()) }
         Some(other) if !other.starts_with("--") => Err(format!("no conozco «{other}». Prueba con zettel-server --help").into()),
-        _ => serve(&db, opt("--addr"), all("--origin"), &opt("--models-url").unwrap_or_else(|| "http://127.0.0.1:11434".into())),
+        _ => serve(&db, opt("--addr"), all("--origin"), opt("--udp"), &opt("--models-url").unwrap_or_else(|| "http://127.0.0.1:11434".into())),
     }
 }
 
 fn open(db: &str) -> Res<Zettel<SqliteRepo>> { Ok(Zettel::open(SqliteRepo::open(db)?)?) }
 
-fn serve(db: &str, addr: Option<String>, origins: Vec<String>, models: &str) -> Res {
+fn serve(db: &str, addr: Option<String>, origins: Vec<String>, udp: Option<String>, models: &str) -> Res {
     let listener = TcpListener::bind(addr.as_deref().unwrap_or("127.0.0.1:8787"))?;
     let addr = listener.local_addr()?;
     let token = std::env::var("ZETTEL_TOKEN").ok().filter(|t| !t.is_empty());
@@ -60,9 +88,39 @@ fn serve(db: &str, addr: Option<String>, origins: Vec<String>, models: &str) -> 
     println!("{} fichas, {} enlaces. Escuchando en http://{addr}", z.len(), z.link_count());
     let zettel = Arc::new(Mutex::new(z));
     let semantic = engine.as_ref().map(|e| Semantic::start(zettel.clone(), e.clone()));
-    let api = api::Api { gate: Gate { token, origins }, zettel, engine, semantic };
-    http::serve(listener, move |r| api.handle(r));
+    let paired = if udp.as_deref() == Some("no") { None } else { Some(Arc::new(devices(db)?)) };
+    let api = Arc::new(api::Api { gate: Gate { token, origins }, zettel, engine, semantic, devices: paired.clone() });
+    let link = paired.map(|d| -> Res<_> {
+        let port = udp.map_or(Ok(8788), |p| p.parse()).map_err(|_| "--udp necesita un puerto o «no»")?;
+        let api = api.clone();
+        let link = zettel_link::listen(zettel_link::key(&key_file(db))?, port, zettel_link::public(true), d.clone(), Arc::new(move |who, r| api.linked(who, r)))?;
+        match d.list()?.len() {
+            0 => println!("Ningún dispositivo vinculado todavía. Para vincular uno: zettel-server pair"),
+            n => println!("Dispositivos vinculados: {n}"),
+        }
+        Ok(link)
+    }).transpose()?;
+    match link {
+        None => http::serve(listener, move |r| api.handle(r)),
+        Some(link) => { std::thread::spawn(move || http::serve(listener, move |r| api.handle(r))); link.wait(); }
+    }
     Ok(())
+}
+
+fn devices(db: &str) -> Res<Devices> {
+    SqliteRepo::open(db)?; // deja la base al día
+    Ok(Devices::open(db, zettel_link::key(&key_file(db))?.public())?)
+}
+
+fn pair(d: &Devices) -> Res {
+    let code = d.code()?.to_string();
+    println!("{}\n{code}\n\nPégalo en los ajustes de Zettel Note, en el dispositivo que quieras vincular.\nVale una vez y caduca en {} minutos.", devices::drawn(&devices::qr(&code)), devices::MINUTES);
+    Ok(())
+}
+
+fn ago(ms: i64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    match (now - ms) / 60_000 { m if m < 2 => "ahora".into(), m if m < 120 => format!("hace {m} minutos"), m if m < 2880 => format!("hace {} horas", m / 60), m => format!("hace {} días", m / 1440) }
 }
 
 /// Las mismas fichas de ejemplo que ofrece la interfaz.

@@ -1,7 +1,9 @@
 //! Servidor HTTP/1.1 pequeño sobre la librería estándar: un hilo por conexión,
 //! con límites de tamaño, de espera y de conexiones. Todo pasa por [`Request`] y
-//! [`Response`], así que cambiarlo por `axum` no toca `api.rs`.
+//! [`Response`], así que cambiarlo por `axum` no toca `api.rs`. Lo que viaja por
+//! `crates/link` usa el mismo formato con [`exchange`].
 
+use std::borrow::Cow;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{atomic::{AtomicUsize, Ordering}, Arc};
@@ -14,6 +16,8 @@ const MAX_CONNECTIONS: usize = 256;
 pub struct Request {
     pub method: String,
     pub path: String,
+    /// Ruta y consulta sin descifrar, para reenviarla igual.
+    pub target: String,
     query: Vec<(String, String)>,
     headers: Vec<(String, String)>,
     pub body: Vec<u8>,
@@ -27,13 +31,13 @@ impl Request {
 /// Escribe la respuesta poco a poco. Si falla, es que quien preguntaba se ha ido.
 pub type Stream = Box<dyn FnOnce(&mut dyn Write) -> std::io::Result<()> + Send>;
 
-pub struct Response { pub status: u16, pub kind: &'static str, pub body: Vec<u8>, pub headers: Vec<(&'static str, String)>, pub stream: Option<Stream> }
+pub struct Response { pub status: u16, pub kind: Cow<'static, str>, pub body: Vec<u8>, pub headers: Vec<(&'static str, String)>, pub stream: Option<Stream> }
 
 impl Response {
-    pub fn new(status: u16, kind: &'static str, body: impl Into<Vec<u8>>) -> Self {
-        Self { status, kind, body: body.into(), headers: vec![], stream: None }
+    pub fn new(status: u16, kind: impl Into<Cow<'static, str>>, body: impl Into<Vec<u8>>) -> Self {
+        Self { status, kind: kind.into(), body: body.into(), headers: vec![], stream: None }
     }
-    pub fn streaming(kind: &'static str, f: Stream) -> Self { Self { stream: Some(f), ..Self::new(200, kind, "") } }
+    pub fn streaming(kind: impl Into<Cow<'static, str>>, f: Stream) -> Self { Self { stream: Some(f), ..Self::new(200, kind, "") } }
 }
 
 pub fn serve(listener: TcpListener, handler: impl Fn(&Request) -> Response + Send + Sync + 'static) {
@@ -60,28 +64,33 @@ fn connection(stream: TcpStream, handler: &dyn Fn(&Request) -> Response) -> std:
     stream.set_nodelay(true)?;
     let mut out = stream.try_clone()?;
     let mut input = BufReader::new(stream);
-    loop {
-        let (req, keep) = match read(&mut input)? {
-            Read_::Closed => return Ok(()),
-            Read_::Bad(status, why) => return write(&mut out, &Response::new(status, "text/plain; charset=utf-8", why), false, false),
-            Read_::Ok(r, k) => (r, k),
-        };
-        let mut res = handler(&req);
-        if let Some(f) = res.stream.take() { // sin longitud: acaba al cerrar la conexión
-            let mut b = format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\nX-Accel-Buffering: no\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n", res.kind);
-            for (k, v) in &res.headers { b.push_str(&format!("{k}: {v}\r\n")); }
-            out.write_all(format!("{b}\r\n").as_bytes())?;
-            return f(&mut out);
-        }
-        write(&mut out, &res, keep, req.method == "HEAD")?;
-        if !keep { return Ok(()); }
+    while exchange(&mut input, &mut out, handler)? {}
+    Ok(())
+}
+
+/// Lee una petición, la atiende y escribe la respuesta. Dice si la conexión admite otra.
+pub fn exchange(input: &mut dyn BufRead, out: &mut dyn Write, handler: &dyn Fn(&Request) -> Response) -> std::io::Result<bool> {
+    let (req, keep) = match read(input)? {
+        Read_::Closed => return Ok(false),
+        Read_::Bad(status, why) => { write(out, &Response::new(status, "text/plain; charset=utf-8", why), false, false)?; return Ok(false); }
+        Read_::Ok(r, k) => (r, k),
+    };
+    let mut res = handler(&req);
+    if let Some(f) = res.stream.take() { // sin longitud: acaba al cerrar la conexión
+        let mut b = format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nX-Accel-Buffering: no\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n", res.status, reason(res.status), res.kind);
+        for (k, v) in &res.headers { b.push_str(&format!("{k}: {v}\r\n")); }
+        out.write_all(format!("{b}\r\n").as_bytes())?;
+        f(out)?;
+        return Ok(false);
     }
+    write(out, &res, keep, req.method == "HEAD")?;
+    Ok(keep)
 }
 
 enum Read_ { Closed, Bad(u16, &'static str), Ok(Request, bool) }
 
-fn read(input: &mut BufReader<TcpStream>) -> std::io::Result<Read_> {
-    let mut head = input.by_ref().take(MAX_HEAD);
+fn read(input: &mut dyn BufRead) -> std::io::Result<Read_> {
+    let mut head = (&mut *input).take(MAX_HEAD);
     let mut line = String::new();
     if head.read_line(&mut line)? == 0 { return Ok(Read_::Closed); }
     let mut parts = line.split_whitespace();
@@ -90,6 +99,7 @@ fn read(input: &mut BufReader<TcpStream>) -> std::io::Result<Read_> {
     let mut req = Request {
         method: method.into(),
         path: decode(path, false),
+        target: target.into(),
         query: query.split('&').filter(|s| !s.is_empty()).map(|kv| {
             let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
             (decode(k, true), decode(v, true))
@@ -117,9 +127,12 @@ fn read(input: &mut BufReader<TcpStream>) -> std::io::Result<Read_> {
     Ok(Read_::Ok(req, keep))
 }
 
-fn write(out: &mut TcpStream, r: &Response, keep: bool, head_only: bool) -> std::io::Result<()> {
-    let reason = match r.status { 200 => "OK", 201 => "Created", 204 => "No Content", 304 => "Not Modified", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", _ => "Error" };
-    let mut b = format!("HTTP/1.1 {} {reason}\r\n", r.status).into_bytes();
+fn reason(status: u16) -> &'static str {
+    match status { 200 => "OK", 201 => "Created", 204 => "No Content", 304 => "Not Modified", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", _ => "Error" }
+}
+
+fn write(out: &mut dyn Write, r: &Response, keep: bool, head_only: bool) -> std::io::Result<()> {
+    let mut b = format!("HTTP/1.1 {} {}\r\n", r.status, reason(r.status)).into_bytes();
     for (k, v) in &r.headers { b.extend(format!("{k}: {v}\r\n").bytes()); }
     if r.status != 204 && r.status != 304 { b.extend(format!("Content-Type: {}\r\nContent-Length: {}\r\n", r.kind, r.body.len()).bytes()); }
     b.extend(format!("X-Content-Type-Options: nosniff\r\nConnection: {}\r\n\r\n", if keep { "keep-alive" } else { "close" }).bytes());

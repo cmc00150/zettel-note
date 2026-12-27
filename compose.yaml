@@ -1,23 +1,31 @@
 # Servidor de Zettel Note, con Ollama para los modelos.
+#   docker compose up -d
+#   docker compose exec server zettel-server pair    da un código para vincular un dispositivo
+#
+# La web es aparte y opcional. Va por HTTP, así que necesita un token:
 #   echo "ZETTEL_TOKEN=$(openssl rand -hex 24)" > .env
-#   docker compose up -d                  solo el servidor
-#   docker compose --profile web up -d    servidor y web
+#   docker compose --profile web up -d
+#
+# HTTP no va cifrado: de serie solo se abre en este equipo. Para entrar desde otro, pon delante
+# un proxy con HTTPS. Con ZETTEL_HTTP=0.0.0.0 se abre a tu red tal cual.
 services:
   server:
     build: { context: ., dockerfile: crates/server/Dockerfile }
-    command: --db /data/zettel.db --addr 0.0.0.0:8787 --models-url http://127.0.0.1:11434
+    command: --models-url http://127.0.0.1:11434 ${ZETTEL_TOKEN:+--addr 0.0.0.0:8787}
     init: true
     restart: unless-stopped
     depends_on: [ollama]
     network_mode: service:ollama # comparten red: Ollama no queda expuesto y se puede medir el equipo
     environment:
-      ZETTEL_TOKEN: ${ZETTEL_TOKEN:?crea el archivo .env con ZETTEL_TOKEN}
+      ZETTEL_TOKEN: ${ZETTEL_TOKEN:-}
     volumes: [datos:/data]
 
   ollama:
     image: ollama/ollama
     restart: unless-stopped
-    ports: ["${ZETTEL_PORT:-8787}:8787"] # el del servidor
+    ports: # los del servidor
+      - "${ZETTEL_UDP_PORT:-8788}:8788/udp" # dispositivos vinculados, cifrado
+      - "${ZETTEL_HTTP:-127.0.0.1}:${ZETTEL_PORT:-8787}:8787"
     networks: { default: { aliases: [server] } }
     volumes: [modelos:/root/.ollama]
 
@@ -27,7 +35,7 @@ services:
     restart: unless-stopped
     environment:
       ZETTEL_SERVER: http://server:8787
-    ports: ["${ZETTEL_WEB_PORT:-8080}:8080"]
+    ports: ["${ZETTEL_HTTP:-127.0.0.1}:${ZETTEL_WEB_PORT:-8080}:8080"]
 
 volumes:
   datos:

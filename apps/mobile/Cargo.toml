@@ -14,5 +14,8 @@ tauri-build = "2"
 
 [dependencies]
 tauri = "2"
+data-encoding = "2.10"
+serde = { version = "1", features = ["derive"] }
+zettel-link = { path = "../../crates/link" }
 
 [workspace]

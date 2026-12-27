@@ -2,6 +2,7 @@
 // propia página no necesita este archivo: le basta con `mount` y `LocalStore` de app.js.
 
 import { LocalStore, mount } from './app.js';
+import { desktopLink, tauriLink } from './link.js';
 
 const KEY = 'zettel-note:config', OLD = 'zettel-note:server';
 const write = c => { try { localStorage.setItem(KEY, JSON.stringify(c)); localStorage.removeItem(OLD); } catch { /* sin almacenamiento */ } };
@@ -38,4 +39,5 @@ window.zettel = mount(document.getElementById('app'), {
   config: paired(saved) ?? saved ?? (on && !on.desktop ? { server: { url: location.origin, token: '' }, sync: true, models: 'server' } : undefined),
   onConfig: write,
   device: on?.desktop ? location.origin : null,
+  link: on?.desktop ? desktopLink(location.origin, on.name) : window.__TAURI__ ? tauriLink(window.__TAURI__.core) : null,
 });

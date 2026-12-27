@@ -9,6 +9,8 @@ Un fichero de notas enlazadas para lo que lees, escuchas y ves: libros, artícul
 - **Citas desde una foto.** Pasas el dedo por lo que quieres citar y se lee solo eso.
 - **Búsqueda por significado y preguntas a tu fichero.** Con modelos que se ejecutan en tus equipos y respuestas que citan la ficha de la que salen.
 
+- **Mismas fichas en todos tus dispositivos.** La conexión con tu servidor va cifrada de extremo a extremo y lo encuentra también fuera de casa, sin abrir puertos.
+
 Las fichas viven en cada dispositivo y las apps funcionan sin conexión.
 
 ## Piezas
@@ -26,9 +28,8 @@ Las fichas viven en cada dispositivo y las apps funcionan sin conexión.
 cargo build --release
 ./target/release/zettel                 # app de escritorio
 
-echo "ZETTEL_TOKEN=$(openssl rand -hex 24)" > .env
-docker compose up -d                    # servidor
-docker compose --profile web up -d      # servidor y web
+docker compose up -d                              # servidor
+docker compose exec server zettel-server pair     # código para vincular un dispositivo
 ```
 
 La [wiki](https://github.com/cmc00150/zettel-note/wiki) explica la [instalación](https://github.com/cmc00150/zettel-note/wiki/Instalación), el [uso](https://github.com/cmc00150/zettel-note/wiki/Guía-de-uso), el [servidor](https://github.com/cmc00150/zettel-note/wiki/Servidor) y los [modelos](https://github.com/cmc00150/zettel-note/wiki/Modelos).

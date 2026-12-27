@@ -9,6 +9,7 @@ apps/mobile/gen/
 *.db-shm
 *.db.token
 *.modelos.json
+*.clave
 .env
 
 # Se descarga con apps/web/vendor/tesseract.sh

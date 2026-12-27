@@ -1,8 +1,8 @@
 //! Rutas de la API. Traduce HTTP ↔ casos de uso; aquí no hay lógica de fichero.
 
-use crate::{repo::SqliteRepo, semantic::Semantic};
+use crate::{devices::{self, Devices}, repo::SqliteRepo, semantic::Semantic};
 use std::sync::{Arc, Mutex, MutexGuard};
-use zettel_common::{engine::Engine, gate::{body, error, ok, Gate, Reply}, http::{Request, Response}, json::Json, models, obj, ocr};
+use zettel_common::{engine::Engine, gate::{body, error, ok, settle, Gate, Reply}, http::{Request, Response}, json::Json, models, obj, ocr};
 use zettel_core::{service::NoteView, sync::{DraftChange, DraftState, NoteChange, SourceChange}, Error, Id, Note, NoteDraft, NoteRef, Page, Repository, Source, SourceDraft, SourceKind, Suggestion, Zettel};
 
 pub struct Api {
@@ -11,11 +11,31 @@ pub struct Api {
     /// Los modelos del servidor; `None` si se han desactivado.
     pub engine: Option<Arc<Engine>>,
     pub semantic: Option<Arc<Semantic>>,
+    /// Los dispositivos vinculados; `None` si no se admite esa conexión.
+    pub devices: Option<Arc<Devices>>,
 }
 
 impl Api {
     pub fn handle(&self, r: &Request) -> Response {
-        self.gate.handle(r, |path| self.route(r, path), || error(404, "Esto es el servidor de Zettel Note. La interfaz va aparte"))
+        self.gate.handle(r, |path| self.route(r, path, None), || error(404, "Esto es el servidor de Zettel Note. La interfaz va aparte"))
+    }
+
+    /// Petición de un dispositivo vinculado. No pasa por `Gate`: quién es ya está probado.
+    pub fn linked(&self, device: &str, r: &Request) -> Response {
+        settle(r.path.strip_prefix("/api/").ok_or(Error::NotFound).and_then(|path| self.route(r, path, Some(device))))
+    }
+
+    fn paired(&self, r: &Request, path: &str, me: Option<&str>) -> Reply {
+        let d = self.devices.as_ref().ok_or(Error::NotFound)?;
+        match (r.method.as_str(), path) {
+            ("GET", "") => ok(d.list()?.into_iter().map(|v| obj! { me: me == Some(v.id.as_str()), id: v.id, name: v.name, created: v.created, seen: v.seen }).collect::<Vec<_>>()),
+            ("POST", "code") => {
+                let code = d.code()?.to_string();
+                ok(obj! { minutes: devices::MINUTES, qr: devices::qr(&code), code: code })
+            }
+            ("DELETE", id) => { d.remove(if id == "me" { me.ok_or(Error::NotFound)? } else { id })?; Ok(Response::new(204, "", "")) }
+            _ => Err(Error::NotFound),
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Zettel<SqliteRepo>> { self.zettel.lock().unwrap_or_else(|p| p.into_inner()) }
@@ -98,7 +118,8 @@ impl Api {
         })
     }
 
-    fn route(&self, r: &Request, path: &str) -> Reply {
+    fn route(&self, r: &Request, path: &str, me: Option<&str>) -> Reply {
+        if let Some(rest) = path.strip_prefix("devices") { return self.paired(r, rest.trim_start_matches('/'), me); }
         if let Some(reply) = self.heavy(r, path) { return reply; }
         if (r.method.as_str(), path) == ("POST", "sync") { return self.sync(r); }
         let mut z = self.lock();

@@ -35,11 +35,7 @@ impl Gate {
             if path != "health" && !self.authorised(r) {
                 error(401, "Falta el token o no es válido")
             } else {
-                api(path).unwrap_or_else(|e| match e {
-                    Error::NotFound => error(404, "No existe"),
-                    Error::Invalid(m) => error(400, &m),
-                    Error::Storage(m) => { eprintln!("error: {m}"); error(500, "Error al guardar o leer los datos") }
-                })
+                settle(api(path))
             }
         } else { other() };
 
@@ -64,6 +60,15 @@ impl Gate {
 fn is_loopback(host: &str) -> bool {
     let name = host.rsplit_once(':').filter(|(_, p)| p.bytes().all(|b| b.is_ascii_digit())).map_or(host, |h| h.0);
     matches!(name, "localhost" | "127.0.0.1" | "[::1]")
+}
+
+/// La respuesta, o el error en su formato.
+pub fn settle(r: Reply) -> Response {
+    r.unwrap_or_else(|e| match e {
+        Error::NotFound => error(404, "No existe"),
+        Error::Invalid(m) => error(400, &m),
+        Error::Storage(m) => { eprintln!("error: {m}"); error(500, "Error al guardar o leer los datos") }
+    })
 }
 
 pub fn ok(v: impl Into<Json>) -> Reply { Ok(Response::new(200, "application/json", v.into().to_string())) }
