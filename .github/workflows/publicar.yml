@@ -1,20 +1,21 @@
-# Publica una versión cuando el número de Cargo.toml cambia en main (scripts/version.sh).
-# Necesita dos secretos: ANDROID_KEYSTORE, el almacén de claves en base64, y ANDROID_KEYSTORE_PASSWORD.
+# En main publica una versión cuando cambia el número de Cargo.toml (scripts/version.sh).
+# En otra rama deja una versión de prueba, «prueba-<rama>», que se reemplaza con cada cambio.
+#
+# La APK se firma con dos secretos: ANDROID_KEYSTORE, el almacén de claves en base64, y
+# ANDROID_KEYSTORE_PASSWORD. Sin ellos no hay versión, y las pruebas llevan una clave de usar y tirar.
 name: Publicar
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: [Cargo.toml]
-  pull_request: # lo mismo, sin publicar y con una clave de usar y tirar
-    paths: [.github/workflows/publicar.yml, apps/mobile/apk.sh, scripts/version.sh]
+    branches: [main, iroh]
 
 permissions:
   contents: read
 
 concurrency:
   group: publicar-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   version:
@@ -22,7 +23,8 @@ jobs:
     outputs:
       numero: ${{ steps.v.outputs.numero }}
       compilar: ${{ steps.v.outputs.compilar }}
-      publicar: ${{ steps.v.outputs.publicar }}
+      etiqueta: ${{ steps.v.outputs.etiqueta }}
+      firma: ${{ steps.v.outputs.firma }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -30,13 +32,11 @@ jobs:
         env:
           FIRMA: ${{ secrets.ANDROID_KEYSTORE != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
         run: |
-          v=$(scripts/version.sh); compilar=false publicar=false
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then compilar=true
-          elif [ "$GITHUB_REF" != refs/heads/main ]; then echo "::notice::Solo se publica desde main"
-          elif git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "::notice::La versión $v ya está publicada"
-          elif [ "$FIRMA" != true ]; then echo "::warning::Falta la clave de firma de Android: no se publica la $v. Añade los secretos y vuelve a lanzar este flujo"
-          else compilar=true publicar=true; fi
-          printf 'numero=%s\ncompilar=%s\npublicar=%s\n' "$v" $compilar $publicar >> "$GITHUB_OUTPUT"
+          v=$(scripts/version.sh); compilar=true etiqueta=v$v
+          if [ "$GITHUB_REF" != refs/heads/main ]; then etiqueta=prueba-${GITHUB_REF_NAME//\//-}
+          elif git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then compilar=false; echo "::notice::La versión $v ya está publicada"
+          elif [ "$FIRMA" != true ]; then compilar=false; echo "::warning::Falta la clave de firma de Android: no se publica la $v. Añade los secretos y vuelve a lanzar este flujo"; fi
+          printf 'numero=%s\ncompilar=%s\netiqueta=%s\nfirma=%s\n' "$v" $compilar "$etiqueta" "$FIRMA" >> "$GITHUB_OUTPUT"
 
   linux:
     needs: version
@@ -64,14 +64,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash apps/mobile/apk.sh publicar
       - name: Clave de prueba
-        if: needs.version.outputs.publicar != 'true'
+        if: needs.version.outputs.firma != 'true'
         run: keytool -genkeypair -keystore "$RUNNER_TEMP/clave.p12" -storetype PKCS12 -storepass de-prueba -alias zettel -keyalg RSA -keysize 2048 -validity 2 -dname CN=Prueba
       - name: Clave de verdad
-        if: needs.version.outputs.publicar == 'true'
+        if: needs.version.outputs.firma == 'true'
         env: { ALMACEN: "${{ secrets.ANDROID_KEYSTORE }}" }
         run: base64 -di <<< "$ALMACEN" > "$RUNNER_TEMP/clave.p12"
       - name: Firmar
-        env: { CLAVE: "${{ needs.version.outputs.publicar == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || 'de-prueba' }}" }
+        env: { CLAVE: "${{ needs.version.outputs.firma == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || 'de-prueba' }}" }
         run: |
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/zipalign" -f -P 16 4 zettel-note-sin-firmar.apk alineada.apk
@@ -103,7 +103,6 @@ jobs:
 
   publicar:
     needs: [version, linux, apk, emulador]
-    if: needs.version.outputs.publicar == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -112,7 +111,16 @@ jobs:
         with: { path: sale, pattern: "{linux,android}", merge-multiple: true }
       - env:
           GH_TOKEN: ${{ github.token }}
-          V: v${{ needs.version.outputs.numero }}
+          GH_REPO: ${{ github.repository }}
+          T: ${{ needs.version.outputs.etiqueta }}
+          FIRMA: ${{ needs.version.outputs.firma }}
         run: |
           cd sale; sha256sum * > SHA256SUMS; ls -la
-          gh release create "$V" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Zettel Note ${V#v}" --generate-notes *
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            gh release create "$T" --target "$GITHUB_SHA" --title "Zettel Note ${T#v}" --generate-notes *
+          else
+            nota="Versión de prueba de la rama \`$GITHUB_REF_NAME\` (${GITHUB_SHA::7}). Se reemplaza con cada cambio."
+            [ "$FIRMA" = true ] || nota+=$'\n\n'"La APK va firmada con una clave de usar y tirar: para instalar otra hay que desinstalar esta, y se borran las fichas del móvil que no estén sincronizadas."
+            gh release delete "$T" --cleanup-tag --yes 2>/dev/null || true
+            gh release create "$T" --target "$GITHUB_SHA" --prerelease --title "Prueba de $GITHUB_REF_NAME" --notes "$nota" *
+          fi
