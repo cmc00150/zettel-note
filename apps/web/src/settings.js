@@ -3,6 +3,7 @@
 
 import { h, icon } from './dom.js';
 import { nf, plural } from './format.js';
+import { serverBox } from './server.js';
 
 const weight = mb => mb >= 1000 ? `${(mb / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} GB` : `${nf.format(mb)} MB`;
 const memory = mb => `${nf.format(Math.round(mb / 1024))} GB`;
@@ -16,36 +17,14 @@ const DOCKER = {
  * `ctx.get()` da la configuración, `ctx.set(parche)` la cambia y reconecta.
  * `ctx.state()` da { sync, brain, waiting, device }. Devuelve cómo redibujar.
  */
-export function openSettings({ notice, openSheet, toast, guard, get, set, state, apiFor }) {
-  const cfg = get();
-  const url = h('input', { id: 'zn-url', value: cfg.server?.url ?? '', placeholder: 'http://192.168.1.20:8787', autocapitalize: 'off', spellcheck: false, autocomplete: 'off' });
-  const token = h('input', { id: 'zn-token', type: 'password', autocomplete: 'off', placeholder: cfg.server ? 'Ya guardado' : '' });
-  // Un enlace con `#token=…` trae las dos cosas: se puede pegar tal cual.
-  url.addEventListener('input', () => { const m = url.value.trim().match(/^(https?:\/\/[^/#]+)\/?#token=(\w+)$/); if (m) { url.value = m[1]; token.value = m[2]; } });
-
-  // ---------------------------------------------------------------- servidor
-  const server = h('details.server-box', { open: !cfg.server }), who = h('summary');
-  const forget = h('button.line', { type: 'button', onclick: () => { set({ server: null, models: get().models === 'server' ? 'off' : get().models }); url.value = token.value = ''; token.placeholder = ''; server.open = true; draw(); toast('Servidor olvidado. Las fichas siguen aquí'); } }, 'Olvidar');
-  server.append(who, h('form', { onsubmit: e => { e.preventDefault(); guard(async () => {
-    let u = url.value.trim().replace(/\/+$/, '');
-    if (!u) throw new Error('Falta la dirección del servidor');
-    if (!/^https?:\/\//.test(u)) u = `http://${u}`;
-    const was = get().server, c = { url: u, token: token.value || (u === was?.url ? was.token : '') };
-    await apiFor(c).json('GET', 'status'); // antes de guardarlo se prueba
-    set({ server: c });
-    token.value = ''; token.placeholder = 'Ya guardado'; server.open = false;
-    draw(); toast(was ? 'Conectado' : 'Conectado. Elige debajo para qué lo usas');
-  })(); } },
-    h('div.field', {}, h('label', { htmlFor: 'zn-url' }, 'Dirección, o el enlace completo'), url), h('div.field', {}, h('label', { htmlFor: 'zn-token' }, 'Token'), token),
-    h('div.row', {}, h('button.solid', { type: 'submit' }, 'Conectar'), forget)));
+export function openSettings({ notice, openSheet, toast, guard, get, set, state, apiFor, link }) {
+  const box = serverBox({ toast, guard, get, set, apiFor, link, changed: () => draw() });
 
   // ---------------------------------------------------------------- sincronizar
   const syncText = h('p.by', { id: 'zn-sync-d', role: 'status' });
   const toggle = h('button.switch', { type: 'button', role: 'switch', 'aria-labelledby': 'zn-sync', 'aria-describedby': 'zn-sync-d', onclick: () => { set({ sync: !get().sync }); draw(); } });
   const drawSync = () => {
     const c = get(), { sync, waiting } = state(), i = sync?.info, on = !!c.server && c.sync;
-    who.textContent = c.server ? c.server.url.replace(/^https?:\/\//, '') : 'Sin servidor';
-    forget.hidden = !c.server;
     toggle.setAttribute('aria-checked', String(on));
     toggle.disabled = !c.server;
     syncText.classList.toggle('bad', i?.state === 'error');
@@ -132,11 +111,11 @@ export function openSettings({ notice, openSheet, toast, guard, get, set, state,
   function draw() { drawSync(); drawPlaces(); shown = null; drawPanel(); }
   const body = h('div.sheet-body.settings', {},
     h('h2', {}, 'Este dispositivo'), notice && h('p.notice', {}, notice), h('p.by', {}, 'Cada dispositivo tiene sus ajustes. Cambiar estos no toca los de los demás.'),
-    h('section', {}, h('h3', {}, 'Servidor'), server),
+    h('section', {}, h('h3', {}, 'Servidor'), box.el),
     h('section', {}, h('div.split', {}, h('h3', { id: 'zn-sync' }, 'Sincronizar fichas y borradores'), toggle), syncText),
     h('section', {}, h('h3', {}, 'Modelos'), places, about, panel));
-  draw();
-  openSheet(body, { label: 'Ajustes de este dispositivo', onClose: () => { gone = true; clearTimeout(timer); } });
+  box.draw();
+  openSheet(body, { label: 'Ajustes de este dispositivo', onClose: () => { gone = true; clearTimeout(timer); box.stop(); } });
   poll();
-  return () => { if (!gone) drawSync(); };
+  return () => { if (!gone) { drawSync(); box.drawWay(); } };
 }

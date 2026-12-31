@@ -14,6 +14,7 @@ RUN apt-get update \
 COPY --from=build /src/target/release/zettel-server /usr/local/bin/zettel-server
 USER zettel
 VOLUME /data
-EXPOSE 8787
+ENV ZETTEL_DB=/data/zettel.db
+# UDP: los dispositivos vinculados, cifrado. TCP: HTTP sin cifrar, solo si se arranca con --addr.
+EXPOSE 8788/udp 8787
 ENTRYPOINT ["zettel-server"]
-CMD ["--db", "/data/zettel.db", "--addr", "0.0.0.0:8787"]

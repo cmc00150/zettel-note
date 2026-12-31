@@ -23,13 +23,14 @@ export { LocalStore } from './local.js';
  * @param {object} o
  * @param {object} o.store          LocalStore: el fichero de este dispositivo
  * @param {object} [o.config]       ajustes de este dispositivo:
- *   { server: {url, token} | null, sync: boolean, models: 'off' | 'device' | 'server' }
+ *   { server: {url, token} | {link} | null, sync: boolean, models: 'off' | 'device' | 'server' }
  * @param {(c:object)=>void} [o.onConfig]  avisa al cambiarlos, para guardarlos; sin esto no se ofrecen
  * @param {string|Api|null} [o.device]  los modelos de este equipo, si los tiene (app de escritorio): su dirección o un cliente propio
+ * @param {object|null} [o.link]  conexión cifrada con el servidor, si la app la tiene (ver link.js)
  * @param {string} [o.notice]  aviso al principio de los ajustes
  * @param {()=>Promise<object>} [o.examples]  fichas de ejemplo, para ofrecerlas en un fichero vacío
  */
-export function mount(host, { store, config = {}, onConfig, device = null, notice, examples }) {
+export function mount(host, { store, config = {}, onConfig, device = null, link: secure = null, notice, examples }) {
   const root = h('div.zn');
   host.replaceChildren(root);
   let sources = [], srcById = new Map(), route = 'drawer', stats = { notes: 0 }, wide = false, graphStale = true, dead = false, sync = null, brain = null;
@@ -552,7 +553,7 @@ export function mount(host, { store, config = {}, onConfig, device = null, notic
   }
 
   // ------------------------------------------------------------- este dispositivo
-  const apiFor = c => new Api(c), own = typeof device === 'string' ? new Api({ url: device }, 'los modelos de este equipo') : device;
+  const apiFor = c => new Api(c.link ? { url: `vínculo:${c.link}`, send: secure?.send ?? (() => Promise.reject(new TypeError('sin vínculo'))) } : c), own = typeof device === 'string' ? new Api({ url: device }, 'los modelos de este equipo') : device;
   let drawSettings = null;
   const news = guard(async () => { await changed(); await drawer.reset(inDrawer(), { at: drawer.near ?? 0 }); });
   /** Arranca y para solo lo que toca: cambiar los modelos no corta la sincronización, ni al revés. */
@@ -574,7 +575,7 @@ export function mount(host, { store, config = {}, onConfig, device = null, notic
     drawSettings?.();
   }
   function settings() {
-    drawSettings = openSettings({ notice, openSheet, toast, guard, apiFor, get: () => config, state: () => ({ sync, brain, waiting: store.waiting, device: own }), set: patch => { config = { ...config, ...patch }; onConfig(config); link(); } });
+    drawSettings = openSettings({ notice, openSheet, toast, guard, apiFor, link: secure, get: () => config, state: () => ({ sync, brain, waiting: store.waiting, device: own }), set: patch => { config = { ...config, ...patch }; onConfig(config); link(); } });
   }
   const cited = citer((id, from) => openNote(id, from));
   const desk = makeDesk({ store, openSheet, toast, guard, compose, changed, cited, source: id => srcById.get(id) ?? null, brain: () => brain, openNote });

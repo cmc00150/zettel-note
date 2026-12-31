@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/common", "crates/server", "apps/desktop"]
+members = ["crates/core", "crates/common", "crates/link", "crates/server", "apps/desktop"]
 # La app móvil depende de Tauri y del SDK de Android/iOS: vive en su propio
 # workspace para que `cargo test` del resto no los necesite.
 exclude = ["apps/mobile"]
@@ -8,7 +8,7 @@ exclude = ["apps/mobile"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.91"
 repository = "https://github.com/cmc00150/zettel-note"
 publish = false
 

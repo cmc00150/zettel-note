@@ -3,8 +3,9 @@
 
 use crate::files::Files;
 use std::{env, error::Error, fs, net::TcpListener, path::PathBuf, process::Command};
-use zettel_common::{engine::Engine, gate::{ok, Gate}, http, models, obj, ocr};
+use zettel_common::{engine::Engine, gate::{body, ok, Gate}, http, models, obj, ocr};
 use zettel_core::Error as Fault;
+use zettel_link::Link;
 
 /// Fijo: el navegador guarda los datos por dirección, y otro puerto sería otro fichero vacío.
 const PORT: u16 = 47615;
@@ -39,11 +40,22 @@ pub fn run(option: Option<&str>, ollama: &str) -> Res {
     let port = env::var("ZETTEL_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PORT);
     // Si ya está abierta, basta con otra ventana contra la misma.
     if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
-        // Además de la ventana, atiende los modelos de este equipo. Solo escucha aquí y no guarda fichas.
+        // Además de la ventana, atiende los modelos de este equipo y lleva, cifrado, lo que
+        // va al servidor vinculado. Solo escucha aquí y no guarda fichas.
+        let link = Link::open(share.join("zettel-note/vinculo.json"), zettel_link::public(false))?;
+        let name = fs::read_to_string("/etc/hostname").map_or(String::new(), |n| n.trim().to_string());
         let engine = if ollama == "no" { None } else { Some(Engine::open(ollama, share.join("zettel-note/modelos.json"))?) };
         let (gate, files) = (Gate { token: None, origins: vec![] }, Files { dir: None, dev: None });
         std::thread::spawn(move || http::serve(listener, move |r| gate.handle(r, |path| match (r.method.as_str(), path) {
-            ("GET", "health") => ok(obj! { ok: true, desktop: true }),
+            ("GET", "health") => ok(obj! { ok: true, desktop: true, name: name.as_str() }),
+            ("GET", "link") => ok(link.state()),
+            ("POST", "link") => {
+                let b = body(r)?;
+                link.pair(b.get("code").str(), b.get("name").str()).map_err(|e| Fault::Invalid(e.to_string()))?;
+                ok(link.state())
+            }
+            ("DELETE", "link") => { link.forget().map_err(|e| Fault::Invalid(e.to_string()))?; ok(link.state()) }
+            (_, p) if p.starts_with("remote/api/") => Ok(link.forward(r, r.target.strip_prefix("/api/remote").unwrap_or("/"))),
             ("GET", "status") => ok(obj! { ocr: !ocr::languages().is_empty(), models: engine.as_ref().map(|e| e.brief()) }),
             _ => models::route(engine.as_ref(), r, path, || {}).unwrap_or(Err(Fault::NotFound)),
         }, || files.serve(r))));

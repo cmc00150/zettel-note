@@ -1,0 +1,24 @@
+name: APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &rutas [apps/mobile/**, apps/web/**, crates/link/**, crates/common/**, .github/workflows/apk.yml]
+  pull_request:
+    paths: *rutas
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash apps/mobile/apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zettel-note-apk
+          path: zettel-note.apk
