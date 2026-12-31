@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Compila la APK de Zettel Note dentro de Docker. En tu sistema no se instala nada.
 #   ./apk.sh          deja zettel-note.apk en la raíz del proyecto
+#   ./apk.sh publicar deja zettel-note-sin-firmar.apk, la que firma y publica GitHub
 #   ./apk.sh limpiar  borra la imagen y la caché
 # Al construir la imagen se aceptan las licencias del SDK de Android.
 set -euo pipefail
@@ -35,12 +36,18 @@ RUN mkdir /cache && chmod 777 /cache && chmod -R a+rwX $ANDROID_HOME /usr/local/
 ENV HOME=/cache CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target GRADLE_USER_HOME=/cache/gradle JAVA_TOOL_OPTIONS=-Duser.home=/cache
 DOCKERFILE
 
-docker run --rm --init --user "$(id -u):$(id -g)" -v "$ROOT:/app" -v "$CACHE:/cache" -w /app/apps/mobile "$IMAGE" bash -euc '
+TIPO=debug SALIDA=zettel-note.apk
+[ "${1:-}" = publicar ] && TIPO=release SALIDA=zettel-note-sin-firmar.apk
+
+docker run --rm --init -e TIPO=$TIPO -e SALIDA=$SALIDA --user "$(id -u):$(id -g)" -v "$ROOT:/app" -v "$CACHE:/cache" -w /app/apps/mobile "$IMAGE" bash -euc '
   [ -d gen/android ] || cargo tauri android init --ci
   # Para leer el DNS de la red en la que está el móvil.
   M=gen/android/app/src/main/AndroidManifest.xml
   grep -q ACCESS_NETWORK_STATE $M || sed -i "/android.permission.INTERNET/a\    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />" $M
-  cargo tauri android build --debug --apk --target aarch64 --ci
-  cp "$(find gen/android/app/build/outputs/apk -name "*debug*.apk" | head -1)" /app/zettel-note.apk'
+  # La app admite servidores por http://, y avisa de que van sin cifrar.
+  sed -i "s/\(usesCleartextTraffic\"\] = \)\"false\"/\1\"true\"/" gen/android/app/build.gradle.kts
+  rm -rf gen/android/app/build/outputs/apk
+  cargo tauri android build $([ $TIPO = debug ] && echo --debug) --apk --target aarch64 --ci
+  cp "$(find gen/android/app/build/outputs/apk -name "*$TIPO*.apk" | head -1)" /app/$SALIDA'
 
-echo "Lista: $ROOT/zettel-note.apk"
+echo "Lista: $ROOT/$SALIDA"

@@ -1,0 +1,118 @@
+# Publica una versión cuando el número de Cargo.toml cambia en main (scripts/version.sh).
+# Necesita dos secretos: ANDROID_KEYSTORE, el almacén de claves en base64, y ANDROID_KEYSTORE_PASSWORD.
+name: Publicar
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Cargo.toml]
+  pull_request: # lo mismo, sin publicar y con una clave de usar y tirar
+    paths: [.github/workflows/publicar.yml, apps/mobile/apk.sh, scripts/version.sh]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-${{ github.ref }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      numero: ${{ steps.v.outputs.numero }}
+      compilar: ${{ steps.v.outputs.compilar }}
+      publicar: ${{ steps.v.outputs.publicar }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: v
+        env:
+          FIRMA: ${{ secrets.ANDROID_KEYSTORE != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+        run: |
+          v=$(scripts/version.sh); compilar=false publicar=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then compilar=true
+          elif [ "$GITHUB_REF" != refs/heads/main ]; then echo "::notice::Solo se publica desde main"
+          elif git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "::notice::La versión $v ya está publicada"
+          elif [ "$FIRMA" != true ]; then echo "::warning::Falta la clave de firma de Android: no se publica la $v. Añade los secretos y vuelve a lanzar este flujo"
+          else compilar=true publicar=true; fi
+          printf 'numero=%s\ncompilar=%s\npublicar=%s\n' "$v" $compilar $publicar >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    if: needs.version.outputs.compilar == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsqlite3-dev
+      - run: bash apps/web/vendor/tesseract.sh # para leer fotos sin conexión
+      - run: cargo build --release --locked
+      - run: |
+          test "$(target/release/zettel --version)" = "zettel ${{ needs.version.outputs.numero }}"
+          mkdir sale
+          tar -czf sale/zettel-escritorio-linux-x86_64.tar.gz -C target/release zettel -C "$PWD" NOTICE.md
+          tar -czf sale/zettel-servidor-linux-x86_64.tar.gz -C target/release zettel-server -C "$PWD" NOTICE.md
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: sale/* }
+
+  apk:
+    needs: version
+    if: needs.version.outputs.compilar == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash apps/mobile/apk.sh publicar
+      - name: Clave de prueba
+        if: needs.version.outputs.publicar != 'true'
+        run: keytool -genkeypair -keystore "$RUNNER_TEMP/clave.p12" -storetype PKCS12 -storepass de-prueba -alias zettel -keyalg RSA -keysize 2048 -validity 2 -dname CN=Prueba
+      - name: Clave de verdad
+        if: needs.version.outputs.publicar == 'true'
+        env: { ALMACEN: "${{ secrets.ANDROID_KEYSTORE }}" }
+        run: base64 -di <<< "$ALMACEN" > "$RUNNER_TEMP/clave.p12"
+      - name: Firmar
+        env: { CLAVE: "${{ needs.version.outputs.publicar == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || 'de-prueba' }}" }
+        run: |
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/zipalign" -f -P 16 4 zettel-note-sin-firmar.apk alineada.apk
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/clave.p12" --ks-pass env:CLAVE --out zettel-note-android.apk alineada.apk
+          rm "$RUNNER_TEMP/clave.p12"
+          "$bt/apksigner" verify --print-certs zettel-note-android.apk
+          "$bt/aapt2" dump badging zettel-note-android.apk | tee ficha.txt | head -5
+          grep -q "versionName='${{ needs.version.outputs.numero }}'" ficha.txt
+          echo "::notice::APK de $(du -h zettel-note-android.apk | cut -f1), $(grep -o "versionCode='[0-9]*'" ficha.txt)"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: zettel-note-android.apk }
+
+  emulador:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, target: google_apis, arch: x86_64, script: bash scripts/abre.sh zettel-note-android.apk }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: pantalla, path: pantalla.png, if-no-files-found: ignore }
+
+  publicar:
+    needs: [version, linux, apk, emulador]
+    if: needs.version.outputs.publicar == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: sale, pattern: "{linux,android}", merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          V: v${{ needs.version.outputs.numero }}
+        run: |
+          cd sale; sha256sum * > SHA256SUMS; ls -la
+          gh release create "$V" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Zettel Note ${V#v}" --generate-notes *

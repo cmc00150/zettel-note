@@ -2,6 +2,7 @@
 target/
 apps/mobile/gen/
 *.apk
+*.p12
 
 # Datos y ajustes de quien lo usa
 *.db

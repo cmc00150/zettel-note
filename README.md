@@ -8,7 +8,6 @@ Un fichero de notas enlazadas para lo que lees, escuchas y ves: libros, artícul
 - **Fichas que se enlazan.** Se recorren en un cajón o en un mapa de conexiones.
 - **Citas desde una foto.** Pasas el dedo por lo que quieres citar y se lee solo eso.
 - **Búsqueda por significado y preguntas a tu fichero.** Con modelos que se ejecutan en tus equipos y respuestas que citan la ficha de la que salen.
-
 - **Mismas fichas en todos tus dispositivos.** La conexión con tu servidor va cifrada de extremo a extremo y lo encuentra también fuera de casa, sin abrir puertos.
 
 Las fichas viven en cada dispositivo y las apps funcionan sin conexión.
