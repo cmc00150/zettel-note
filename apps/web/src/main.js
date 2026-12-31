@@ -17,7 +17,7 @@ const read = () => {
 async function host() {
   try { const r = await fetch('api/health'), j = await r.json(); return r.ok && j.ok ? j : null; } catch { return null; }
 }
-/** Enlace de `zettel dev`: trae el token tras la almohadilla, que nunca viaja al servidor. */
+/** `…/#token=…` empareja esta web con su servidor. Lo que va tras la almohadilla no sale del navegador. */
 function paired(was) {
   const token = location.hash.match(/^#token=(\w+)$/)?.[1];
   if (!token) return null;
@@ -34,7 +34,7 @@ const on = await host(), saved = read();
 window.zettel = mount(document.getElementById('app'), {
   store,
   examples: async () => (await fetch('demo/notes.json')).json(),
-  // La web de un servidor usa ese servidor, mientras no se elija otra cosa.
+  // Si quien aloja la web reenvía /api a un servidor, se usa ese mientras no se elija otra cosa.
   config: paired(saved) ?? saved ?? (on && !on.desktop ? { server: { url: location.origin, token: '' }, sync: true, models: 'server' } : undefined),
   onConfig: write,
   device: on?.desktop ? location.origin : null,

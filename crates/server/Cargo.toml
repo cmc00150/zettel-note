@@ -5,11 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Zettel Note: app de escritorio, servidor de sincronización y modelos."
+description = "Servidor de Zettel Note: sincroniza dispositivos y ejecuta modelos."
 
 [[bin]]
-name = "zettel"
+name = "zettel-server"
 path = "src/main.rs"
 
 [dependencies]
+zettel-common = { path = "../common" }
 zettel-core = { path = "../core" }

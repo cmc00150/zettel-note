@@ -1,6 +1,6 @@
 //! La interfaz web: incrustada en el binario o, para desarrollar, desde una carpeta.
 
-use crate::http::{Request, Response};
+use zettel_common::http::{Request, Response};
 use std::path::{Component, Path, PathBuf};
 
 // `WEB: &[(&str, &[u8])]`, generado por build.rs con el contenido de apps/web.

@@ -1,5 +1,7 @@
+# Lo que necesita la imagen del servidor. La de la web se construye desde apps/web.
 *
 !Cargo.toml
 !Cargo.lock
 !crates
-!apps/web
+!apps/desktop
+!apps/web/demo/notes.json

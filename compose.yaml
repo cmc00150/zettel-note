@@ -1,22 +1,33 @@
-# Servidor de Zettel Note con Ollama para los modelos.
+# Servidor de Zettel Note, con Ollama para los modelos.
 #   echo "ZETTEL_TOKEN=$(openssl rand -hex 24)" > .env
-#   docker compose up -d
+#   docker compose up -d                  solo el servidor
+#   docker compose --profile web up -d    servidor y web
 services:
-  ollama:
-    image: ollama/ollama
-    restart: unless-stopped
-    volumes: [modelos:/root/.ollama]
-    ports: ["${ZETTEL_PORT:-8787}:8787"] # el de zettel, que comparte su red
-
-  zettel:
-    build: .
+  server:
+    build: { context: ., dockerfile: crates/server/Dockerfile }
+    command: --db /data/zettel.db --addr 0.0.0.0:8787 --models-url http://127.0.0.1:11434
     init: true
     restart: unless-stopped
     depends_on: [ollama]
-    network_mode: service:ollama # Ollama no queda expuesto fuera
+    network_mode: service:ollama # comparten red: Ollama no queda expuesto y se puede medir el equipo
     environment:
       ZETTEL_TOKEN: ${ZETTEL_TOKEN:?crea el archivo .env con ZETTEL_TOKEN}
     volumes: [datos:/data]
+
+  ollama:
+    image: ollama/ollama
+    restart: unless-stopped
+    ports: ["${ZETTEL_PORT:-8787}:8787"] # el del servidor
+    networks: { default: { aliases: [server] } }
+    volumes: [modelos:/root/.ollama]
+
+  web:
+    profiles: [web]
+    build: apps/web
+    restart: unless-stopped
+    environment:
+      ZETTEL_SERVER: http://server:8787
+    ports: ["${ZETTEL_WEB_PORT:-8080}:8080"]
 
 volumes:
   datos:

@@ -3,12 +3,28 @@
 version = 4
 
 [[package]]
+name = "zettel-common"
+version = "0.1.0"
+dependencies = [
+ "zettel-core",
+]
+
+[[package]]
 name = "zettel-core"
 version = "0.1.0"
+
+[[package]]
+name = "zettel-desktop"
+version = "0.1.0"
+dependencies = [
+ "zettel-common",
+ "zettel-core",
+]
 
 [[package]]
 name = "zettel-server"
 version = "0.1.0"
 dependencies = [
+ "zettel-common",
  "zettel-core",
 ]

@@ -1,51 +1,31 @@
 mod api;
-mod desktop;
-mod engine;
-mod files;
-mod http;
-mod json;
-mod ocr;
-mod ollama;
 mod repo;
 mod semantic;
 mod sqlite;
 
-use engine::Engine;
-use files::Files;
-use json::Json;
 use repo::SqliteRepo;
 use semantic::Semantic;
-use std::{error::Error, io::{Read, Write}, net::{TcpListener, UdpSocket}, os::unix::fs::OpenOptionsExt, sync::{Arc, Mutex}, time::Instant};
+use std::{error::Error, net::TcpListener, sync::{Arc, Mutex}, time::Instant};
+use zettel_common::{engine::Engine, gate::Gate, http, json::Json};
 use zettel_core::{Note, NoteDraft, Page, Repository, Source, SourceDraft, SourceKind, Zettel};
 
 const HELP: &str = "\
-zettel — Zettel Note: app de escritorio y servidor
+zettel-server — sincroniza Zettel Note y ejecuta modelos para tus dispositivos
 
-  zettel app
-      Abre la app de escritorio. Funciona sola; el servidor es opcional.
-      --install la añade al menú de aplicaciones y --uninstall la quita.
-  zettel serve [--db zettel.db] [--addr 127.0.0.1:8787] [--web carpeta] [--origin URL]…
-      Sincroniza tus dispositivos y ejecuta modelos para los que se lo pidan.
+  zettel-server [--db zettel.db] [--addr 127.0.0.1:8787] [--origin URL]… [--models-url http://127.0.0.1:11434 | no]
       Fuera de 127.0.0.1 exige la variable ZETTEL_TOKEN (16 caracteres o más).
-  zettel demo  [--db zettel.db]
-      Llena una base vacía con fichas de ejemplo.
+      --origin admite la interfaz web alojada en otra dirección. Los modelos los ejecuta Ollama.
 
-  Los modelos los ejecuta Ollama. app, serve y dev admiten [--models-url http://127.0.0.1:11434 | no].
-
-Desarrollo:
-  zettel dev   [--db zettel.db] [--addr 0.0.0.0:8787] [--web apps/web]
-      Como serve, con enlace para el móvil y recarga al guardar.
-  zettel seed  [--db zettel.db] [--notes 12000]
-      Llena una base vacía con fichas sintéticas.
-  zettel bench [--db zettel.db]
-      Mide las operaciones habituales.
+  zettel-server demo  [--db zettel.db]                    Llena una base vacía con fichas de ejemplo.
+  zettel-server seed  [--db zettel.db] [--notes 12000]    Llena una base vacía con fichas sintéticas.
+  zettel-server bench [--db zettel.db]                    Mide las operaciones habituales.
 ";
 
 type Res<T = ()> = Result<T, Box<dyn Error>>;
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("zettel: {e}");
+        eprintln!("zettel-server: {e}");
         std::process::exit(1);
     }
 }
@@ -55,79 +35,37 @@ fn run() -> Res {
     let all = |k: &str| args.windows(2).filter(|w| w[0] == k).map(|w| w[1].clone()).collect::<Vec<_>>();
     let opt = |k: &str| all(k).pop();
     let db = opt("--db").unwrap_or_else(|| "zettel.db".into());
-    let models = opt("--models-url").unwrap_or_else(|| "http://127.0.0.1:11434".into());
     match args.first().map(String::as_str) {
-        Some("app") => desktop::run(args.get(1).map(String::as_str).filter(|a| *a != "--models-url"), &models),
-        Some(cmd @ ("serve" | "dev")) => {
-            let engine = if models == "no" { None } else { Some(Engine::open(&models, format!("{db}.modelos.json").into())?) };
-            let o = Options { db, addr: opt("--addr"), web: opt("--web"), origins: all("--origin"), engine };
-            if cmd == "dev" { dev(o) } else { serve(o) }
-        }
         Some("demo") => demo(&db),
         Some("seed") => seed(&db, opt("--notes").map_or(Ok(12_000), |n| n.parse())?),
         Some("bench") => bench(&db),
-        Some("--version" | "-V") => { println!("zettel {}", env!("CARGO_PKG_VERSION")); Ok(()) }
-        None | Some("help" | "--help" | "-h") => { print!("{HELP}"); Ok(()) }
-        Some(other) => Err(format!("no conozco «{other}». Prueba con zettel --help").into()),
+        Some("--version" | "-V") => { println!("zettel-server {}", env!("CARGO_PKG_VERSION")); Ok(()) }
+        Some("help" | "--help" | "-h") => { print!("{HELP}"); Ok(()) }
+        Some(other) if !other.starts_with("--") => Err(format!("no conozco «{other}». Prueba con zettel-server --help").into()),
+        _ => serve(&db, opt("--addr"), all("--origin"), &opt("--models-url").unwrap_or_else(|| "http://127.0.0.1:11434".into())),
     }
 }
 
 fn open(db: &str) -> Res<Zettel<SqliteRepo>> { Ok(Zettel::open(SqliteRepo::open(db)?)?) }
 
-struct Options { db: String, addr: Option<String>, web: Option<String>, origins: Vec<String>, engine: Option<Arc<Engine>> }
-
-fn serve(o: Options) -> Res {
-    let listener = TcpListener::bind(o.addr.as_deref().unwrap_or("127.0.0.1:8787"))?;
-    start(o, listener, env_token(), None)
-}
-
-fn env_token() -> Option<String> { std::env::var("ZETTEL_TOKEN").ok().filter(|t| !t.is_empty()) }
-
-fn dev(mut o: Options) -> Res {
-    let web = o.web.get_or_insert_with(|| "apps/web".into());
-    if !std::path::Path::new(&*web).join("index.html").exists() {
-        return Err(format!("no encuentro {web}/index.html: ejecútalo desde la raíz del proyecto o usa --web").into());
-    }
-    let listener = TcpListener::bind(o.addr.as_deref().unwrap_or("0.0.0.0:8787"))?;
-    let port = listener.local_addr()?.port();
-    let token = match env_token() { Some(t) => t, None => saved_token(&format!("{}.token", o.db))? };
-    // Abrir un socket UDP no envía nada: solo dice con qué dirección saldría este equipo.
-    let ip = UdpSocket::bind("0.0.0.0:0").and_then(|s| { s.connect("192.0.2.1:9")?; s.local_addr() }).map(|a| a.ip().to_string());
-    println!("Este equipo:  http://127.0.0.1:{port}/#token={token}");
-    if let Ok(ip) = ip {
-        let link = format!("http://{ip}:{port}/#token={token}");
-        println!("Tu móvil:     {link}");
-        // Con `qrencode` instalado sale también el código para la cámara.
-        let _ = std::process::Command::new("qrencode").args(["-t", "ansiutf8", &link]).status();
-    }
-    start(o, listener, Some(token), Some(std::process::id()))
-}
-
-/// El mismo token entre arranques, para no volver a emparejar el móvil.
-fn saved_token(path: &str) -> Res<String> {
-    if let Ok(t) = std::fs::read_to_string(path) { return Ok(t.trim().into()); }
-    let mut b = [0u8; 16];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
-    let t: String = b.iter().map(|b| format!("{b:02x}")).collect();
-    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(t.as_bytes())?;
-    Ok(t)
-}
-
-fn start(o: Options, listener: TcpListener, token: Option<String>, dev: Option<u32>) -> Res {
+fn serve(db: &str, addr: Option<String>, origins: Vec<String>, models: &str) -> Res {
+    let listener = TcpListener::bind(addr.as_deref().unwrap_or("127.0.0.1:8787"))?;
     let addr = listener.local_addr()?;
+    let token = std::env::var("ZETTEL_TOKEN").ok().filter(|t| !t.is_empty());
     if token.as_ref().map_or(!addr.ip().is_loopback(), |t| t.len() < 16) {
-        return Err("para abrir el fichero a la red define ZETTEL_TOKEN con 16 caracteres o más".into());
+        return Err("para abrir el servidor a la red define ZETTEL_TOKEN con 16 caracteres o más".into());
     }
-    let z = open(&o.db)?;
+    let engine = if models == "no" { None } else { Some(Engine::open(models, format!("{db}.modelos.json").into())?) };
+    let z = open(db)?;
     println!("{} fichas, {} enlaces. Escuchando en http://{addr}", z.len(), z.link_count());
     let zettel = Arc::new(Mutex::new(z));
-    let semantic = o.engine.as_ref().map(|e| Semantic::start(zettel.clone(), e.clone()));
-    let api = api::Api { zettel: Some(zettel), engine: o.engine, semantic, token, origins: o.origins, files: Files { dir: o.web.map(Into::into), dev } };
+    let semantic = engine.as_ref().map(|e| Semantic::start(zettel.clone(), e.clone()));
+    let api = api::Api { gate: Gate { token, origins }, zettel, engine, semantic };
     http::serve(listener, move |r| api.handle(r));
     Ok(())
 }
 
-/// Las mismas fichas de ejemplo que usa la web cuando no hay servidor.
+/// Las mismas fichas de ejemplo que ofrece la interfaz.
 const DEMO: &str = include_str!("../../../apps/web/demo/notes.json");
 
 fn demo(db: &str) -> Res {
